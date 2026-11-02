@@ -8,6 +8,37 @@ const REQUEST_TIMEOUT_MS = 12000;
 // purposes even though whatever elements it did return are still kept.
 const isPartialOrFailedResponse = (data) => !!data?.remark;
 
+// Overpass instances are shared public servers that are regularly
+// overloaded or unreachable, so each query falls through a list of mirrors.
+// The last mirror that answered is tried first next time, so one dead server
+// doesn't cost a full timeout on every request.
+const OVERPASS_ENDPOINTS = [
+  'https://overpass-api.de/api/interpreter',
+  'https://overpass.kumi.systems/api/interpreter',
+  'https://overpass.private.coffee/api/interpreter',
+];
+let preferredEndpoint = 0;
+
+const queryOverpass = async (data) => {
+  let lastError;
+  for (let i = 0; i < OVERPASS_ENDPOINTS.length; i++) {
+    const index = (preferredEndpoint + i) % OVERPASS_ENDPOINTS.length;
+    try {
+      const response = await axios.post(
+        OVERPASS_ENDPOINTS[index],
+        new URLSearchParams({ data }),
+        { timeout: REQUEST_TIMEOUT_MS }
+      );
+      preferredEndpoint = index;
+      return response;
+    } catch (error) {
+      lastError = error;
+      console.warn(`Overpass mirror ${OVERPASS_ENDPOINTS[index]} failed:`, error.message);
+    }
+  }
+  throw lastError;
+};
+
 // Type-mapping for POIs found near a route checkpoint. Kept separate from
 // buildDestinationPOI below since the two have always used slightly
 // different category rules -- unifying them would be an unrelated behavior
@@ -148,18 +179,13 @@ const fetchCheckpointPOIs = async (point, tripType) => {
   try {
     const query = buildCheckpointQuery(tripType).replace(/{lat}/g, point[0]).replace(/{lon}/g, point[1]);
 
-    const response = await axios.get('https://overpass-api.de/api/interpreter', {
-      params: {
-        data: `
-          [out:json];
-          (
-            ${query}
-          );
-          out body;
-        `
-      },
-      timeout: REQUEST_TIMEOUT_MS,
-    });
+    const response = await queryOverpass(`
+      [out:json];
+      (
+        ${query}
+      );
+      out body;
+    `);
 
     const failed = isPartialOrFailedResponse(response.data);
 
@@ -258,18 +284,13 @@ export const fetchDestinationPOIsWithDeduplication = async (route, tripType, all
       `;
     }
 
-    const destResponse = await axios.get('https://overpass-api.de/api/interpreter', {
-      params: {
-        data: `
-          [out:json];
-          (
-            ${destQueryElements}
-          );
-          out body;
-        `
-      },
-      timeout: REQUEST_TIMEOUT_MS,
-    });
+    const destResponse = await queryOverpass(`
+      [out:json];
+      (
+        ${destQueryElements}
+      );
+      out body;
+    `);
 
     const failed = isPartialOrFailedResponse(destResponse.data);
 

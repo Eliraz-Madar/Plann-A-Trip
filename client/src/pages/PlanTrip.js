@@ -77,6 +77,7 @@ const PlanTrip = () => {
     pois,
     poiWarning,
     dismissPoiWarning,
+    poisFailed,
     loading,
     error,
     plan
@@ -217,6 +218,18 @@ const PlanTrip = () => {
             pointsOfInterest={pois}
             endLocation={formData.endLocation}
           />
+        )}
+        {route.length > 0 && pois.length === 0 && !loading && (
+          <Paper elevation={3} sx={{ p: 3, mt: 4 }}>
+            <Typography variant="h6" gutterBottom>
+              Points of Interest
+            </Typography>
+            <Typography variant="body2" color="text.secondary">
+              {poisFailed
+                ? "The points-of-interest service isn't responding right now. Try planning again in a few minutes."
+                : 'No points of interest found near this route.'}
+            </Typography>
+          </Paper>
         )}
 
         {loading && (

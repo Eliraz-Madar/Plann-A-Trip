@@ -18,7 +18,7 @@ This started as a school project. Once the core features worked, I kept going â€
 
 | My Trips | Register |
 |---|---|
-| ![My Trips](docs/screenshots/my_trips_page.png) | ![Register](docs/screenshots/register.png) |
+| ![My Trips](docs/screenshots/my_trips_page.png) | ![Register](docs/screenshots/Register.png) |
 
 ## Features
 

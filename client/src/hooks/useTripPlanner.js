@@ -20,6 +20,9 @@ export default function useTripPlanner({ fetchTripImage, resetImage }) {
   const [weatherWarning, setWeatherWarning] = useState(false);
   const [pois, setPois] = useState([]);
   const [poiWarning, setPoiWarning] = useState(false);
+  // Unlike poiWarning (a dismissible toast), this stays set so the page can
+  // explain an empty POI section instead of silently hiding it.
+  const [poisFailed, setPoisFailed] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
@@ -30,9 +33,11 @@ export default function useTripPlanner({ fetchTripImage, resetImage }) {
     setLoading(true);
     setError('');
     setRoute([]);
+    setPois([]);
     setWeather(null);
     setWeatherWarning(false);
     setPoiWarning(false);
+    setPoisFailed(false);
     resetImage();
 
     try {
@@ -57,6 +62,7 @@ export default function useTripPlanner({ fetchTripImage, resetImage }) {
       const { pois: normalizedPois, hadMalformed } = normalizePOIs(cleanPois);
       setPois(normalizedPois);
       if (poisFailed || hadMalformed) setPoiWarning(true);
+      setPoisFailed(poisFailed);
 
       // Weather is a non-critical, separately-isolated step: a failure here
       // must not block the image fetch below or surface the scary "Failed to
@@ -107,6 +113,7 @@ export default function useTripPlanner({ fetchTripImage, resetImage }) {
     pois,
     poiWarning,
     dismissPoiWarning,
+    poisFailed,
     loading,
     error,
     plan

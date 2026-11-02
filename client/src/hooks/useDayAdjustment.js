@@ -36,13 +36,17 @@ export default function useDayAdjustment(route, formData) {
     [route, totalDistance, formData.tripType, formData.maxDistancePerDay]
   );
 
-  const needsAdjustment = minDaysNeeded > formData.numberOfDays;
+  // formData.numberOfDays keeps its default (2) even when the "Number of
+  // Days" field is hidden, so a single-day trip has to be treated as 1 day
+  // here rather than inheriting that hidden value.
+  const requestedDays = formData.isMultiDay ? Number(formData.numberOfDays) || 1 : 1;
+  const needsAdjustment = minDaysNeeded > requestedDays;
 
   const adjustedFormData = useMemo(
     () => (needsAdjustment
       ? { ...formData, numberOfDays: minDaysNeeded, isMultiDay: minDaysNeeded > 1 }
-      : formData),
-    [needsAdjustment, formData, minDaysNeeded]
+      : { ...formData, numberOfDays: requestedDays }),
+    [needsAdjustment, formData, minDaysNeeded, requestedDays]
   );
 
   useEffect(() => {
@@ -52,7 +56,7 @@ export default function useDayAdjustment(route, formData) {
     if (notifiedRouteRef.current === route) return;
 
     notifiedRouteRef.current = route;
-    const originalDays = formData.numberOfDays;
+    const originalDays = requestedDays;
 
     setNotification({
       open: true,
@@ -62,7 +66,7 @@ export default function useDayAdjustment(route, formData) {
       totalDistance: Math.round(totalDistance * 10) / 10,
       originalWasSingleDay: !formData.isMultiDay,
     });
-  }, [route, needsAdjustment, minDaysNeeded, totalDistance, formData.numberOfDays, formData.isMultiDay]);
+  }, [route, needsAdjustment, minDaysNeeded, totalDistance, requestedDays, formData.isMultiDay]);
 
   const dismissNotification = () => setNotification(prev => ({ ...prev, open: false }));
 
