@@ -1,6 +1,9 @@
 const dotenv = require('dotenv');
 dotenv.config();
 
+const { loadEnv } = require('./config/env');
+loadEnv();
+
 const mongoose = require('mongoose');
 const app = require('./app');
 

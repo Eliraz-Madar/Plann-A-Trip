@@ -38,6 +38,14 @@ class AppError extends Error {
     return new AppError(502, 'BAD_GATEWAY', message);
   }
 
+  static serviceUnavailable(message) {
+    return new AppError(503, 'SERVICE_UNAVAILABLE', message);
+  }
+
+  static gatewayTimeout(message) {
+    return new AppError(504, 'GATEWAY_TIMEOUT', message);
+  }
+
   static internal(message = 'Something went wrong. Please try again later.') {
     return new AppError(500, 'INTERNAL_ERROR', message);
   }

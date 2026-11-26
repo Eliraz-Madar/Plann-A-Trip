@@ -1,6 +1,7 @@
 import axios from 'axios';
 import polyline from '@mapbox/polyline';
 import L from 'leaflet';
+import api from './api';
 import { isTimeoutError } from '../utils/httpErrors';
 
 const REQUEST_TIMEOUT_MS = 12000;
@@ -74,40 +75,26 @@ export const planRoute = async ({
     const startCoords = [parseFloat(startResult.lon), parseFloat(startResult.lat)];
     const endCoords = [parseFloat(endResult.lon), parseFloat(endResult.lat)];
 
-    // Build API options
-    const apiOptions = {
-      format: 'geojson',
-      preference: routePreference,
-      instructions: false
-    };
-    
-    // Add type-specific API parameters
+    // Build the directions request for our backend, which proxies it to
+    // OpenRouteService (the ORS key lives on the server only).
+    const directionsRequest = { preference: routePreference };
+
     if (tripType === 'foot-hiking' && isCircular) {
       // For circular routes, only send the start coordinate
-      apiOptions.coordinates = [startCoords];
-      apiOptions.options = {
-        round_trip: {
-          length: maxDistancePerDay * 1000, // Convert to meters
-          points: 3,
-          seed: Math.floor(Math.random() * 100) // Random seed for variation
-        }
+      directionsRequest.coordinates = [startCoords];
+      directionsRequest.roundTrip = {
+        length: maxDistancePerDay * 1000, // Convert to meters
+        points: 3,
+        seed: Math.floor(Math.random() * 100) // Random seed for variation
       };
     } else {
       // For normal routes, send both start and end coordinates
-      apiOptions.coordinates = [startCoords, endCoords];
+      directionsRequest.coordinates = [startCoords, endCoords];
     }
-    
-    // Call the OpenRouteService API
-    const response = await axios.post(
-      `https://api.openrouteservice.org/v2/directions/${tripType}`,
-      apiOptions,
-      {
-        headers: {
-          'Authorization': process.env.REACT_APP_ORS_API_KEY,
-          'Content-Type': 'application/json'
-        },
-        timeout: REQUEST_TIMEOUT_MS,
-      }
+
+    const response = await api.post(
+      `/api/routes/directions/${encodeURIComponent(tripType)}`,
+      directionsRequest
     );
 
     if (!response.data.routes || response.data.routes.length === 0) {

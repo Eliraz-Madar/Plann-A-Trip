@@ -64,7 +64,7 @@ You'll need your own API keys — the app won't run without them. `.env.example`
 |---|---|---|
 | server | `MONGODB_URI` | A local MongoDB instance, or a free [Atlas](https://www.mongodb.com/cloud/atlas) cluster |
 | server | `JWT_SECRET` | Any long random string |
-| client | `REACT_APP_ORS_API_KEY` | [OpenRouteService](https://openrouteservice.org/dev/#/signup) (free tier) |
+| server | `ORS_API_KEY` | [OpenRouteService](https://openrouteservice.org/dev/#/signup) (free tier; calls go to `api.heigit.org` via the backend) |
 | client | `REACT_APP_WEATHER_API_KEY` | [OpenWeatherMap](https://home.openweathermap.org/users/sign_up) (free tier) |
 | server | `UNSPLASH_API_KEY` | [Unsplash Developers](https://unsplash.com/developers) (free tier) |
 

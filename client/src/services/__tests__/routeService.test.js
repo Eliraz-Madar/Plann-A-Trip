@@ -6,6 +6,7 @@
 jest.mock('axios', () => ({
   get: jest.fn(),
   post: jest.fn(),
+  create: jest.fn(() => ({ get: jest.fn(), post: jest.fn() })),
 }));
 
 import {

@@ -45,6 +45,7 @@ app.use('/api/auth', require('./routes/auth'));
 app.use('/api/trips', require('./routes/trips'));
 app.use('/api/images', require('./routes/images'));
 app.use('/api/upload', require('./routes/upload'));
+app.use('/api/routes', require('./features/routes/routes.routes'));
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 
 app.get('/api/test', (req, res) => {

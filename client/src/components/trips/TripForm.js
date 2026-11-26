@@ -10,7 +10,8 @@ import {
   Box,
   Alert,
   CircularProgress,
-  Typography
+  Typography,
+  useTheme
 } from '@mui/material';
 import { LOCAL_PLACEHOLDER_IMAGE } from '../../utils/tripImages';
 
@@ -46,6 +47,7 @@ const TripForm = ({
     endLocation,
     numberOfDays
   } = formData;
+  const theme = useTheme();
 
   return (
     <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', flexGrow: 1 }}>
@@ -207,7 +209,7 @@ const TripForm = ({
                 width: '100%',
                 height: '180px',
                 objectFit: 'cover',
-                borderRadius: '4px'
+                borderRadius: theme.shape.borderRadius
               }}
             />
             <Typography 

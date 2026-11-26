@@ -15,7 +15,7 @@ const POIColumn = ({ title, pois, endLocation }) => {
 
   return (
     <Grid item xs={12} md={6}>
-      <Typography variant="subtitle1" gutterBottom sx={{ mb: 2, borderBottom: '1px solid #eaeaea', pb: 1 }}>
+      <Typography variant="subtitle1" gutterBottom sx={{ mb: 2, borderBottom: 1, borderColor: 'divider', pb: 1 }}>
         {title}
       </Typography>
 

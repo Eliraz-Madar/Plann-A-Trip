@@ -36,6 +36,8 @@ Frontend and backend live on different domains, which is normal for this setup �
    | `JWT_SECRET` | Any long random string |
    | `CLIENT_ORIGINS` | Your Vercel URL (add this after step 3) |
    | `UNSPLASH_API_KEY` | From [Unsplash Developers](https://unsplash.com/developers) |
+   | `ORS_API_KEY` | From [OpenRouteService / HeiGIT](https://openrouteservice.org/dev/#/signup) — **required, the server won't start without it** |
+   | `ORS_BASE_URL` | Optional, defaults to `https://api.heigit.org` |
    | `NODE_ENV` | `production` — **Render doesn't set this automatically, add it yourself** |
 
 5. Deploy, then note the URL Render gives you — you'll need it in the next step
@@ -53,7 +55,6 @@ Frontend and backend live on different domains, which is normal for this setup �
    |---|---|
    | `REACT_APP_API_URL` | Your Render URL from step 2 |
    | `REACT_APP_WEATHER_API_KEY` | From [OpenWeatherMap](https://home.openweathermap.org/users/sign_up) |
-   | `REACT_APP_ORS_API_KEY` | From [OpenRouteService](https://openrouteservice.org/dev/#/signup) |
 
 5. Deploy, then note the Vercel URL you get
 
@@ -67,7 +68,7 @@ Visit your Vercel URL and try registering an account. If you get a CORS or cooki
 
 ---
 
-**Note on API keys:** generate fresh keys for `JWT_SECRET`, `UNSPLASH_API_KEY`, `REACT_APP_WEATHER_API_KEY`, and `REACT_APP_ORS_API_KEY` rather than reusing local development keys — treat production credentials as separate from whatever you use locally.
+**Note on API keys:** generate fresh keys for `JWT_SECRET`, `UNSPLASH_API_KEY`, `REACT_APP_WEATHER_API_KEY`, and `ORS_API_KEY` rather than reusing local development keys — treat production credentials as separate from whatever you use locally.
 
 ## What CI does
 

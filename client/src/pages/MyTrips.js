@@ -16,7 +16,8 @@ import {
   Alert,
   Paper,
   CardMedia,
-  CircularProgress
+  CircularProgress,
+  useTheme
 } from '@mui/material';
 import { MapContainer, TileLayer, Marker, Popup, Polyline, useMap } from 'react-leaflet';
 import 'leaflet/dist/leaflet.css';
@@ -35,6 +36,7 @@ const formatTripType = (type) => {
 };
 
 const MyTrips = () => {
+  const theme = useTheme();
   const [trips, setTrips] = useState([]);
   const [selectedTrip, setSelectedTrip] = useState(null);
   const [weather, setWeather] = useState(null);
@@ -254,7 +256,7 @@ const MyTrips = () => {
                 </Box>
 
                 {/* Map section */}
-                <Box sx={{ height: '400px', mb: 3, borderRadius: '8px', overflow: 'hidden' }}>
+                <Box sx={{ height: '400px', mb: 3, borderRadius: 1, overflow: 'hidden' }}>
                   <MapContainer
                     center={[
                       selectedTrip.startLocation.coordinates[1], 
@@ -297,7 +299,7 @@ const MyTrips = () => {
                           // Convert from [lng, lat] to [lat, lng]
                           [coord[1], coord[0]]
                         )}
-                        color="blue"
+                        color={theme.palette.primary.main}
                         weight={3}
                         opacity={0.7}
                       />
@@ -338,7 +340,7 @@ const MyTrips = () => {
 
                 {/* Cycling specific details */}
                 {selectedTrip.type === 'cycling-regular' && selectedTrip.isMultiDay && (
-                  <Paper elevation={2} sx={{ p: 3, mb: 3, borderRadius: '8px' }}>
+                  <Paper elevation={2} sx={{ p: 3, mb: 3, borderRadius: 1 }}>
                     <Typography variant="h6" gutterBottom>
                       Daily Cycling Plan
                     </Typography>
@@ -386,7 +388,7 @@ const MyTrips = () => {
 
                 {/* Hiking specific details */}
                 {selectedTrip.type === 'foot-hiking' && (
-                  <Paper elevation={2} sx={{ p: 3, mb: 3, borderRadius: '8px' }}>
+                  <Paper elevation={2} sx={{ p: 3, mb: 3, borderRadius: 1 }}>
                     <Typography variant="h6" gutterBottom>
                       Hiking Details
                     </Typography>
@@ -427,7 +429,7 @@ const MyTrips = () => {
 
                 {/* Driving specific details */}
                 {selectedTrip.type === 'driving-car' && (
-                  <Paper elevation={2} sx={{ p: 3, mb: 3, borderRadius: '8px' }}>
+                  <Paper elevation={2} sx={{ p: 3, mb: 3, borderRadius: 1 }}>
                     <Typography variant="h6" gutterBottom>
                       Driving Details
                     </Typography>
@@ -456,14 +458,14 @@ const MyTrips = () => {
 
                 {/* Weather forecast section - enhanced version */}
                 {weather && (
-                  <Paper elevation={2} sx={{ p: 3, mb: 3, borderRadius: '8px' }}>
+                  <Paper elevation={2} sx={{ p: 3, mb: 3, borderRadius: 1 }}>
                     <Typography variant="h6" gutterBottom>
                       Weather Forecast
                     </Typography>
                     <Grid container spacing={2}>
                       {weather.list.slice(0, 3).map((forecast, index) => (
                         <Grid item xs={12} md={4} key={index}>
-                          <Paper elevation={1} sx={{ p: 2, borderRadius: '8px', height: '100%' }}>
+                          <Paper elevation={1} sx={{ p: 2, borderRadius: 1, height: '100%' }}>
                             <Typography variant="subtitle1" fontWeight="bold">
                               {new Date(forecast.dt * 1000).toLocaleDateString()}
                             </Typography>
@@ -499,7 +501,7 @@ const MyTrips = () => {
                     </Grid>
                     
                     {/* Weather recommendation based on forecast */}
-                    <Box sx={{ mt: 2, p: 2, bgcolor: 'background.paper', borderRadius: '4px' }}>
+                    <Box sx={{ mt: 2, p: 2, bgcolor: 'background.paper', borderRadius: 1 }}>
                       <Typography variant="subtitle1">
                         Weather Recommendations:
                       </Typography>
@@ -526,7 +528,7 @@ const MyTrips = () => {
 
                 {/* Elevation profile and stats could be added here */}
                 {/* Additional info section */}
-                <Paper elevation={2} sx={{ p: 3, borderRadius: '8px' }}>
+                <Paper elevation={2} sx={{ p: 3, borderRadius: 1 }}>
                   <Typography variant="h6" gutterBottom>
                     Local Information
                   </Typography>

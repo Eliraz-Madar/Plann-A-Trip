@@ -73,7 +73,7 @@ const TripMap = ({ route, pointsOfInterest, tripType }) => {
           </Marker>
 
           {/* Route line (decimated for very long routes -- see decimateForDisplay) */}
-          <Polyline positions={displayRoute} color="blue" weight={3} opacity={0.7} />
+          <Polyline positions={displayRoute} color={theme.palette.primary.main} weight={3} opacity={0.8} />
 
           {/* POI Markers */}
           {pointsOfInterest.map(poi => (
@@ -99,7 +99,7 @@ const TripMap = ({ route, pointsOfInterest, tripType }) => {
                   href={`https://www.google.com/search?q=${encodeURIComponent(poi.name)}`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  style={{ color: '#1976d2', marginTop: '5px', display: 'inline-block', padding: '4px 0' }}
+                  style={{ color: theme.palette.primary.main, marginTop: '5px', display: 'inline-block', padding: '4px 0' }}
                 >
                   Search on Google
                 </a>

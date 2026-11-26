@@ -1,6 +1,6 @@
 import React from 'react';
 import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
-import { ThemeProvider, createTheme, responsiveFontSizes } from '@mui/material';
+import { ThemeProvider } from '@mui/material';
 import CssBaseline from '@mui/material/CssBaseline';
 import { AuthProvider } from './contexts/AuthContext';
 import ProtectedRoute from './components/ProtectedRoute';
@@ -10,17 +10,7 @@ import Register from './pages/Register';
 import PlanTrip from './pages/PlanTrip';
 import MyTrips from './pages/MyTrips';
 import Home from './pages/Home';
-
-const theme = responsiveFontSizes(createTheme({
-  palette: {
-    primary: {
-      main: '#1976d2',
-    },
-    secondary: {
-      main: '#dc004e',
-    },
-  },
-}));
+import theme from './theme/theme';
 
 function App() {
   return (
