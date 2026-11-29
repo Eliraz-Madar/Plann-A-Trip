@@ -32,7 +32,7 @@ This started as a school project. Once the core features worked, I kept going �
 
 **Frontend:** React, Material-UI, Leaflet (maps), React Router
 **Backend:** Express, MongoDB/Mongoose, JWT auth via httpOnly cookies
-**External APIs:** OpenRouteService via api.heigit.org (routing), OpenWeather (forecasts), Unsplash (images) — all proxied by the backend; Nominatim (geocoding) and Overpass (POIs) are keyless and called from the browser
+**External APIs:** OpenRouteService via api.heigit.org (routing), OpenWeather (forecasts), Unsplash (images) — all proxied by the backend; points of interest (ORS openpoiservice, Overpass fallback) are fetched by the backend too; only Nominatim geocoding (keyless) is still called from the browser
 **Testing/CI:** Jest + Supertest (server), React Testing Library (client), GitHub Actions
 
 ## Getting started locally
@@ -92,13 +92,15 @@ Registering or logging in sets an httpOnly cookie — the token never touches cl
 | POST | `/api/upload` | Yes |
 | POST | `/api/routes/directions/:profile` | Yes (proxies OpenRouteService) |
 | GET | `/api/weather/forecast?lat=&lon=` | Yes (proxies OpenWeatherMap) |
+| POST | `/api/pois/along-route` | Yes (POIs within ≤2 km of a route; ORS openpoiservice, Overpass fallback, cached 24h in MongoDB) |
+| GET | `/api/pois?lat=&lng=&radius=&types=&limit=` | Yes (POIs near one point, e.g. the destination; same providers and cache) |
 
 All error responses share one shape: `{ error: { message, code, details? } }`.
 
 ## Known limitations
 
 - Free-tier hosting means the backend spins down after ~15 minutes of inactivity — the first request after a while will be slow (~1 min cold start)
-- Overpass (POI data) is a shared public instance and can occasionally be slow or rate-limited
+- Points of interest come from ORS openpoiservice, with OpenStreetMap Overpass as a fallback (public servers, often overloaded). Results are cached for 24h; each request gives up after 15s, and the planner then shows "Points of interest unavailable" while the route still works
 - Very long routes are decimated for map display to stay smooth, though the underlying distance calculations always use the full route
 
 ## Project structure
@@ -113,7 +115,8 @@ trip-planner/
 │   │   ├── auth/            # AuthContext, Login/Register, ProtectedRoute, auth API
 │   │   ├── trips/           # Planner, map, My Trips, route/POI/image services
 │   │   ├── weather/         # Forecast API + component
-│   │   └── places/ comments/ posts/ advisor/   # placeholders for upcoming features
+│   │   ├── places/          # POI API client (/api/pois, /api/pois/along-route)
+│   │   └── comments/ posts/ advisor/   # placeholders for upcoming features
 │   ├── lib/                 # apiClient (axios), shared helpers
 │   └── pages/               # Thin route-level components
 └── server/src/
@@ -121,7 +124,7 @@ trip-planner/
     ├── server.js            # Validates env, connects MongoDB, then listens
     ├── config/              # env (zod), db, paths
     ├── middleware/          # auth, errorHandler, validate, rateLimiters
-    ├── features/            # auth, users, trips, routes (ORS), weather, images, uploads
+    ├── features/            # auth, users, trips, routes (ORS), places (POIs: ORS + Overpass fallback, Mongo cache), weather, images, uploads
     │                        #   each: *.routes → *.controller → *.service (+ *.model, *.schemas)
     └── utils/               # AppError, asyncHandler
 ```

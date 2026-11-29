@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Link as RouterLink } from 'react-router-dom';
 import {
   Container,
@@ -23,7 +23,7 @@ import { MapContainer, TileLayer, Marker, Popup, Polyline, useMap } from 'react-
 import 'leaflet/dist/leaflet.css';
 import L from 'leaflet';
 import POIList from './POIList';
-import { tripTypeColors } from '../../../theme/tokens';
+import PoiMarkers from './PoiMarkers';
 import { getTrips, getTrip, deleteTrip } from '../api';
 
 // Helper function to format trip type for display
@@ -44,6 +44,13 @@ const MyTrips = () => {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const [tripToDelete, setTripToDelete] = useState(null); // Add state for delete confirmation
+  // POI selected in the list ("Show on map") or by clicking its marker.
+  const [selectedPoiId, setSelectedPoiId] = useState(null);
+  const mapSectionRef = useRef(null);
+  const showPoiOnMap = (poiId) => {
+    setSelectedPoiId(poiId);
+    mapSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  };
 
   useEffect(() => {
     fetchTrips();
@@ -64,6 +71,7 @@ const MyTrips = () => {
     console.log("Trip clicked:", trip);
     console.log("Route data:", trip.route);
     console.log("Route coordinates:", trip.route?.coordinates);
+    setSelectedPoiId(null);
     setSelectedTrip(trip);
     
     try {
@@ -256,7 +264,7 @@ const MyTrips = () => {
                 </Box>
 
                 {/* Map section */}
-                <Box sx={{ height: '400px', mb: 3, borderRadius: 1, overflow: 'hidden' }}>
+                <Box ref={mapSectionRef} sx={{ height: '400px', mb: 3, borderRadius: 1, overflow: 'hidden' }}>
                   <MapContainer
                     center={[
                       selectedTrip.startLocation.coordinates[1], 
@@ -305,29 +313,16 @@ const MyTrips = () => {
                       />
                     )}
 
-                    {/* POI markers - only render if POIs are objects with location */}
-                    {selectedTrip.pointsOfInterest && 
-                     selectedTrip.pointsOfInterest.length > 0 && 
-                     typeof selectedTrip.pointsOfInterest[0] !== 'string' && // Only if not strings
-                     selectedTrip.pointsOfInterest.map(poi => (
-                      <Marker 
-                        key={poi.id} 
-                        position={[poi.location[0], poi.location[1]]}
-                        icon={L.divIcon({
-                          className: 'custom-poi-icon',
-                          html: `<div style="background-color: ${poi.isDestination ? theme.palette.secondary.main : (tripTypeColors[selectedTrip.type] || theme.palette.primary.main)}; width: 10px; height: 10px; border-radius: 50%; border: 2px solid white;"></div>`,
-                          iconSize: [15, 15],
-                          iconAnchor: [7, 7]
-                        })}
-                      >
-                        <Popup>
-                          <strong>{poi.name}</strong><br />
-                          Type: {poi.type}<br />
-                          {poi.description && `${poi.description}<br />`}
-                          {poi.isDestination ? '(At Destination)' : '(Along Route)'}
-                        </Popup>
-                      </Marker>
-                    ))}
+                    {/* POI markers (fly to / highlight the POI selected in the list) */}
+                    {Array.isArray(selectedTrip.pointsOfInterest) &&
+                     typeof selectedTrip.pointsOfInterest[0] === 'object' && (
+                      <PoiMarkers
+                        pois={selectedTrip.pointsOfInterest}
+                        tripType={selectedTrip.type}
+                        selectedPoiId={selectedPoiId}
+                        onSelect={setSelectedPoiId}
+                      />
+                    )}
 
                     {/* Add this to ensure the map shows the whole route */}
                     <MapViewController 
@@ -547,7 +542,8 @@ const MyTrips = () => {
                   </Typography>
                   <POIList
                     pointsOfInterest={selectedTrip.pointsOfInterest}
-                    endLocation={selectedTrip.endLocation?.city}
+                    selectedPoiId={selectedPoiId}
+                    onShowOnMap={showPoiOnMap}
                   />
                 </Paper>
               </DialogContent>

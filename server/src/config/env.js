@@ -2,6 +2,15 @@ const { z } = require('zod');
 
 const DEFAULT_ORS_BASE_URL = 'https://api.heigit.org';
 const DEFAULT_CLIENT_ORIGIN = 'http://localhost:3000';
+// Tried in order (starting with the last one that worked); the next is used
+// when one is overloaded (429/5xx), times out, or is unreachable.
+const DEFAULT_OVERPASS_URLS = [
+  'https://overpass-api.de/api/interpreter',
+  'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
+  'https://overpass.kumi.systems/api/interpreter',
+].join(',');
+// OSM/Overpass usage policy: identify the application and how to reach it.
+const DEFAULT_OVERPASS_USER_AGENT = 'trip-planner/1.0 (+https://github.com/Eliraz-Madar/trip-planner)';
 
 const booleanFlag = z
   .enum(['true', 'false', '1', '0'])
@@ -39,6 +48,12 @@ const envSchema = z.object({
   ORS_BASE_URL: z.url().default(DEFAULT_ORS_BASE_URL),
   ORS_API_KEY: z.string({ error: 'is required (OpenRouteService / HeiGIT API key)' }).trim().min(1, 'is required (OpenRouteService / HeiGIT API key)'),
   OPENWEATHERMAP_API_KEY: z.string().trim().min(1).optional(),
+  OVERPASS_URLS: z
+    .string()
+    .default(DEFAULT_OVERPASS_URLS)
+    .transform((value) => value.split(',').map((url) => url.trim()).filter(Boolean))
+    .pipe(z.array(z.url({ message: 'must be a comma-separated list of URLs' })).min(1)),
+  OVERPASS_USER_AGENT: z.string().trim().min(1).default(DEFAULT_OVERPASS_USER_AGENT),
   UNSPLASH_API_KEY: z.string().trim().min(1).optional(),
 }).superRefine((env, ctx) => {
   if (env.NODE_ENV === 'production' && !env.CLIENT_ORIGIN) {

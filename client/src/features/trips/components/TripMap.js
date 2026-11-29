@@ -3,7 +3,7 @@ import { MapContainer, TileLayer, Marker, Popup, Polyline, useMap } from 'react-
 import { useMediaQuery, useTheme } from '@mui/material';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { tripTypeColors } from '../../../theme/tokens';
+import PoiMarkers from './PoiMarkers';
 
 // Above this many points, the rendered Polyline is decimated (every Nth
 // point kept) purely for display -- distance/day math elsewhere always uses
@@ -42,7 +42,7 @@ const MapController = ({ route }) => {
   return null;
 };
 
-const TripMap = ({ route, pointsOfInterest, tripType }) => {
+const TripMap = ({ route, pointsOfInterest, tripType, selectedPoiId, onSelectPoi }) => {
   const defaultCenter = [51.505, -0.09]; // Default center (London) if no route
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
@@ -76,37 +76,13 @@ const TripMap = ({ route, pointsOfInterest, tripType }) => {
           {/* Route line (decimated for very long routes -- see decimateForDisplay) */}
           <Polyline positions={displayRoute} color={theme.palette.secondary.main} weight={4} opacity={0.85} />
 
-          {/* POI Markers */}
-          {pointsOfInterest.map(poi => (
-            <Marker
-              key={poi.id}
-              position={poi.location}
-              icon={L.divIcon({
-                className: 'custom-poi-icon',
-                html: `<div style="background-color: ${poi.isDestination
-                  ? theme.palette.secondary.main
-                  : tripTypeColors[tripType] || theme.palette.primary.main
-                }; width: 10px; height: 10px; border-radius: 50%; border: 2px solid white;"></div>`,
-                iconSize: [15, 15],
-                iconAnchor: [7, 7]
-              })}
-            >
-              <Popup>
-                <strong>{poi.name}</strong><br />
-                Type: {poi.type}<br />
-                {poi.description && `${poi.description}<br />`}
-                {poi.isDestination ? '(At Destination)' : '(Along Route)'}<br />
-                <a
-                  href={`https://www.google.com/search?q=${encodeURIComponent(poi.name)}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  style={{ color: theme.palette.primary.main, marginTop: '5px', display: 'inline-block', padding: '4px 0' }}
-                >
-                  Search on Google
-                </a>
-              </Popup>
-            </Marker>
-          ))}
+          {/* POI Markers (fly to / highlight the POI selected in the list) */}
+          <PoiMarkers
+            pois={pointsOfInterest}
+            tripType={tripType}
+            selectedPoiId={selectedPoiId}
+            onSelect={onSelectPoi}
+          />
 
           {/* Map controller to auto-adjust view */}
           <MapController route={route} />

@@ -4,6 +4,9 @@ import { isTimeoutError, TIMEOUT_MESSAGE } from '../../../lib/httpErrors';
 export const getUnsplashImage = async (query) => {
   try {
     const response = await api.get('/images/search', { params: { query } });
+    if (!response.data?.imageUrl) {
+      return { success: false, error: 'No image found' };
+    }
     return {
       success: true,
       imageUrl: response.data.imageUrl,

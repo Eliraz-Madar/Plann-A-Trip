@@ -1,2 +1,5 @@
-// Placeholder for the upcoming places feature. Export its public pieces from here.
-export {};
+export { fetchPlacesAlongRoute, fetchNearbyPlaces } from './api';
+export { POI_CATEGORIES, getCategoryMeta } from './categories';
+export {
+  googleMapsUrl, wikipediaUrl, safeWebsiteUrl, formatDistance, formatKm,
+} from './links';

@@ -6,6 +6,7 @@ process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-jwt-secret-that-is-at-l
 process.env.ORS_API_KEY = process.env.ORS_API_KEY || 'test-ors-key';
 process.env.ORS_BASE_URL = process.env.ORS_BASE_URL || 'https://api.heigit.org';
 process.env.OPENWEATHERMAP_API_KEY = process.env.OPENWEATHERMAP_API_KEY || 'test-owm-key';
+process.env.UNSPLASH_API_KEY = process.env.UNSPLASH_API_KEY || 'test-unsplash-key';
 process.env.CLIENT_ORIGIN = process.env.CLIENT_ORIGIN || 'http://localhost:3000';
 // Tests assert the default cookie policy and direct (unproxied) client IPs.
 process.env.COOKIE_SAME_SITE = 'lax';

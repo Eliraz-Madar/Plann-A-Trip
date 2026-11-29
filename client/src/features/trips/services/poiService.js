@@ -1,311 +1,106 @@
-import axios from 'axios';
+import { fetchPlacesAlongRoute, fetchNearbyPlaces, getCategoryMeta, formatKm } from '../../places';
 
-const REQUEST_TIMEOUT_MS = 12000;
-
-// A response can come back HTTP 200 but still carry a `remark` field when
-// Overpass truncated or timed out a query -- that's a partial result, not a
-// complete one, so it's treated the same as a request failure for warning
-// purposes even though whatever elements it did return are still kept.
-const isPartialOrFailedResponse = (data) => !!data?.remark;
-
-// Overpass instances are shared public servers that are regularly
-// overloaded or unreachable, so each query falls through a list of mirrors.
-// The last mirror that answered is tried first next time, so one dead server
-// doesn't cost a full timeout on every request.
-const OVERPASS_ENDPOINTS = [
-  'https://overpass-api.de/api/interpreter',
-  'https://overpass.kumi.systems/api/interpreter',
-  'https://overpass.private.coffee/api/interpreter',
-];
-let preferredEndpoint = 0;
-
-const queryOverpass = async (data) => {
-  let lastError;
-  for (let i = 0; i < OVERPASS_ENDPOINTS.length; i++) {
-    const index = (preferredEndpoint + i) % OVERPASS_ENDPOINTS.length;
-    try {
-      const response = await axios.post(
-        OVERPASS_ENDPOINTS[index],
-        new URLSearchParams({ data }),
-        { timeout: REQUEST_TIMEOUT_MS }
-      );
-      preferredEndpoint = index;
-      return response;
-    } catch (error) {
-      lastError = error;
-      console.warn(`Overpass mirror ${OVERPASS_ENDPOINTS[index]} failed:`, error.message);
-    }
-  }
-  throw lastError;
+// POI categories per trip type, along the route and at the destination
+// (names are the server's whitelist: server/src/features/places/places.categories.js).
+const TRIP_TYPE_POIS = {
+  'foot-hiking': {
+    route: ['peak', 'viewpoint', 'water', 'shelter', 'nature', 'historic'],
+    destination: ['attraction', 'historic', 'viewpoint', 'food'],
+    bufferMeters: 1500,
+  },
+  'cycling-regular': {
+    route: ['bike', 'water', 'food', 'shelter', 'picnic', 'attraction', 'historic'],
+    destination: ['attraction', 'historic', 'food', 'lodging', 'bike'],
+    bufferMeters: 1000,
+  },
+  'driving-car': {
+    route: ['attraction', 'historic', 'food', 'fuel', 'park'],
+    destination: ['attraction', 'historic', 'food', 'lodging'],
+    bufferMeters: 1500,
+  },
 };
 
-// Type-mapping for POIs found near a route checkpoint. Kept separate from
-// buildDestinationPOI below since the two have always used slightly
-// different category rules -- unifying them would be an unrelated behavior
-// change beyond this pass's scope.
-const buildCheckpointPOI = (poi, index, tripType) => {
-  let type = 'Attraction';
+const ROUTE_LIMIT = 12;
+const DESTINATION_LIMIT = 5;
+const DESTINATION_RADIUS = 1500;
 
-  if (tripType === 'foot-hiking') {
-    if (poi.tags.natural === 'peak') type = 'Mountain Peak';
-    else if (poi.tags.natural === 'water') type = 'Water Source';
-    else if (poi.tags.natural === 'spring') type = 'Spring';
-    else if (poi.tags.tourism === 'viewpoint') type = 'Viewpoint';
-    else if (poi.tags.tourism === 'wilderness_hut') type = 'Hut';
-    else if (poi.tags.amenity === 'shelter') type = 'Shelter';
-    else if (poi.tags.leisure === 'nature_reserve') type = 'Nature Reserve';
-    else if (poi.tags.tourism) type = poi.tags.tourism;
-    else if (poi.tags.historic) type = 'Historic Site';
-  } else if (tripType === 'cycling-regular') {
-    if (poi.tags.shop === 'bicycle') type = 'Bike Shop';
-    else if (poi.tags.amenity === 'bicycle_rental') type = 'Bike Rental';
-    else if (poi.tags.amenity === 'bicycle_repair_station') type = 'Bike Repair';
-    else if (poi.tags.amenity === 'cafe') type = 'Cafe';
-    else if (poi.tags.amenity === 'drinking_water') type = 'Water Source';
-    else if (poi.tags.amenity === 'shelter') type = 'Rest Area';
-    else if (poi.tags.tourism === 'picnic_site') type = 'Picnic Area';
-    else if (poi.tags.tourism) type = poi.tags.tourism;
-    else if (poi.tags.historic) type = 'Historic Site';
-  } else {
-    if (poi.tags.tourism) type = poi.tags.tourism;
-    else if (poi.tags.historic) type = 'Historic Site';
-    else if (poi.tags.amenity === 'restaurant') type = 'Restaurant';
-    else if (poi.tags.amenity === 'cafe') type = 'Cafe';
-    else if (poi.tags.amenity === 'hotel') type = 'Hotel';
-    else if (poi.tags.amenity === 'fuel') type = 'Gas Station';
-    else if (poi.tags.leisure === 'park') type = 'Park';
-  }
-
-  return {
-    id: `r_${Date.now()}_${poi.id}_${index}`,
-    name: poi.tags.name || 'Unnamed Attraction',
-    type,
-    location: [poi.lat, poi.lon],
-    description: poi.tags.description || ''
-  };
+// Expected categories per section, for the POI list's per-category empty states.
+export const getPoiCategories = (tripType) => {
+  const config = TRIP_TYPE_POIS[tripType];
+  return config ? { route: config.route, destination: config.destination } : { route: [], destination: [] };
 };
 
-// Type-mapping for POIs found at the trip destination -- see note above.
-const buildDestinationPOI = (poi, index, tripType) => {
-  let type = 'Attraction';
-
-  if (tripType === 'foot-hiking') {
-    if (poi.tags.natural === 'peak') type = 'Mountain Peak';
-    else if (poi.tags.tourism === 'viewpoint') type = 'Viewpoint';
-    else if (poi.tags.tourism) type = poi.tags.tourism;
-    else if (poi.tags.historic) type = 'Historic Site';
-    else if (poi.tags.amenity === 'restaurant') type = 'Restaurant';
-    else if (poi.tags.amenity === 'cafe') type = 'Cafe';
-  } else if (tripType === 'cycling-regular') {
-    if (poi.tags.shop === 'bicycle') type = 'Bike Shop';
-    else if (poi.tags.amenity === 'restaurant') type = 'Restaurant';
-    else if (poi.tags.amenity === 'cafe') type = 'Cafe';
-    else if (poi.tags.amenity === 'hotel') type = 'Hotel';
-    else if (poi.tags.tourism) type = poi.tags.tourism;
-    else if (poi.tags.historic) type = 'Historic Site';
-  } else {
-    if (poi.tags.tourism) type = poi.tags.tourism;
-    else if (poi.tags.historic) type = 'Historic Site';
-    else if (poi.tags.amenity === 'restaurant') type = 'Restaurant';
-    else if (poi.tags.amenity === 'cafe') type = 'Cafe';
-    else if (poi.tags.amenity === 'hotel') type = 'Hotel';
-  }
-
-  return {
-    id: `d_${Date.now()}_${poi.id}_${index}`,
-    name: poi.tags.name,
-    type,
-    location: [poi.lat, poi.lon],
-    description: poi.tags.description || '',
-    isDestination: true
-  };
+// Unnamed places get a descriptive label instead of a bare type, e.g.
+// "Viewpoint · 3.2 km into the route".
+export const describeUnnamed = (place, isDestination) => {
+  const { label } = getCategoryMeta(place.category, place.type);
+  return isDestination
+    ? `${label} · ${formatKm(place.distanceMeters)} km from destination`
+    : `${label} · ${formatKm(place.distanceMeters)} km into the route`;
 };
 
-const addDeduplicated = (pois, allPOIs, poiNameLocationMap) => {
-  pois.forEach((poi) => {
-    const nameLocationKey = `${poi.name}-${poi.location[0].toFixed(3)}-${poi.location[1].toFixed(3)}`;
-    if (!poiNameLocationMap.has(nameLocationKey)) {
-      poiNameLocationMap.set(nameLocationKey, poi);
-      allPOIs.push(poi);
-    }
-  });
-};
-
-const buildCheckpointQuery = (tripType) => {
-  const commonQuery = `
-    node["tourism"](around:10000,{lat},{lon});
-    node["historic"](around:10000,{lat},{lon});
-  `;
-
-  if (tripType === 'foot-hiking') {
-    return `
-      ${commonQuery}
-      node["natural"="peak"](around:15000,{lat},{lon});
-      node["natural"="spring"](around:10000,{lat},{lon});
-      node["natural"="water"](around:10000,{lat},{lon});
-      node["tourism"="viewpoint"](around:15000,{lat},{lon});
-      node["tourism"="wilderness_hut"](around:15000,{lat},{lon});
-      node["amenity"="shelter"](around:10000,{lat},{lon});
-      node["leisure"="nature_reserve"](around:15000,{lat},{lon});
-    `;
-  }
-  if (tripType === 'cycling-regular') {
-    return `
-      ${commonQuery}
-      node["shop"="bicycle"](around:10000,{lat},{lon});
-      node["amenity"="bicycle_rental"](around:10000,{lat},{lon});
-      node["amenity"="bicycle_repair_station"](around:10000,{lat},{lon});
-      node["amenity"="cafe"](around:10000,{lat},{lon});
-      node["amenity"="drinking_water"](around:10000,{lat},{lon});
-      node["amenity"="shelter"](around:10000,{lat},{lon});
-      node["tourism"="picnic_site"](around:10000,{lat},{lon});
-    `;
-  }
-  return `
-    ${commonQuery}
-    node["amenity"="restaurant"](around:10000,{lat},{lon});
-    node["amenity"="cafe"](around:10000,{lat},{lon});
-    node["amenity"="hotel"](around:10000,{lat},{lon});
-    node["amenity"="fuel"](around:10000,{lat},{lon});
-    node["leisure"="park"](around:10000,{lat},{lon});
-  `;
-};
-
-// Fetches POIs near a single checkpoint. Never throws -- a failure (network
-// error, timeout, or a partial/truncated Overpass response) is reported via
-// the returned `failed` flag instead, so one bad checkpoint doesn't take
-// down the others.
-const fetchCheckpointPOIs = async (point, tripType) => {
-  try {
-    const query = buildCheckpointQuery(tripType).replace(/{lat}/g, point[0]).replace(/{lon}/g, point[1]);
-
-    const response = await queryOverpass(`
-      [out:json];
-      (
-        ${query}
-      );
-      out body;
-    `);
-
-    const failed = isPartialOrFailedResponse(response.data);
-
-    if (!response.data || !response.data.elements) {
-      return { pois: [], failed };
-    }
-
-    const pois = response.data.elements
-      .filter(poi => poi.tags && (poi.tags.name || poi.tags.tourism || poi.tags.natural || poi.tags.historic))
-      .map((poi, index) => buildCheckpointPOI(poi, index, tripType))
-      .slice(0, 4); // Take top 4 from each checkpoint
-
-    return { pois, failed };
-  } catch (error) {
-    console.warn('Checkpoint POI request failed:', error.message);
-    return { pois: [], failed: true };
-  }
-};
+// Server place -> the POI shape the planner, map, list and trip save use.
+// `name` is always set (saved trips require one); `unnamed` keeps the
+// distinction for display.
+const toTripPOI = (place, isDestination) => ({
+  id: place.id,
+  name: place.name || describeUnnamed(place, isDestination),
+  unnamed: !place.name,
+  type: place.type,
+  category: place.category,
+  location: [place.lat, place.lng],
+  description: '',
+  isDestination,
+  distanceMeters: place.distanceMeters,
+  offRouteMeters: place.offRouteMeters,
+  address: place.address,
+  openingHours: place.openingHours,
+  website: place.website,
+  wikipedia: place.wikipedia,
+  wikidata: place.wikidata,
+  phone: place.phone,
+});
 
 /**
- * Fetches points of interest along a route based on trip type.
+ * Points of interest along a route and at its destination: two requests to
+ * our backend, in parallel. Never throws.
+ *
  * @param {Array} route - Array of [lat, lon] coordinates
- * @param {string} tripType - Type of trip (foot-hiking, cycling-regular, driving-car)
- * @returns {Promise<{pois: Array, failed: boolean}>} - POIs gathered so far, and
- *   whether any individual checkpoint/destination request failed or returned a
- *   partial (truncated/timed-out) Overpass response.
+ * @param {string} tripType - foot-hiking | cycling-regular | driving-car
+ * @returns {Promise<{pois: Array, failed: boolean, unavailable: boolean}>}
+ *   failed: some results are missing (a request failed or came back partial);
+ *   unavailable: nothing could be loaded at all.
  */
 export const fetchPointsOfInterest = async (route, tripType) => {
-  if (!['driving-car', 'cycling-regular', 'foot-hiking'].includes(tripType)) {
-    return { pois: [], failed: false };
+  const config = TRIP_TYPE_POIS[tripType];
+  if (!config || !Array.isArray(route) || route.length < 2) {
+    return { pois: [], failed: false, unavailable: false };
   }
 
-  // Import routeService to avoid circular dependency
-  const { getRouteCheckpoints } = require('./routeService');
-  const routePoints = getRouteCheckpoints(route, 3); // Get 3 points along the route
+  const [destLat, destLng] = route[route.length - 1];
+  const [alongRoute, atDestination] = await Promise.allSettled([
+    fetchPlacesAlongRoute({ route, categories: config.route, bufferMeters: config.bufferMeters, limit: ROUTE_LIMIT }),
+    fetchNearbyPlaces({ lat: destLat, lng: destLng, types: config.destination, radius: DESTINATION_RADIUS, limit: DESTINATION_LIMIT }),
+  ]);
 
-  const allPOIs = [];
-  const poiNameLocationMap = new Map(); // To track and deduplicate POIs
-  let anyFailed = false;
+  const pois = [];
+  const seen = new Set();
+  let failed = false;
 
-  // Each checkpoint is fetched independently -- one failing/timing-out
-  // request doesn't discard POIs already gathered from the others.
-  for (const point of routePoints) {
-    const { pois, failed } = await fetchCheckpointPOIs(point, tripType);
-    if (failed) anyFailed = true;
-    addDeduplicated(pois, allPOIs, poiNameLocationMap);
-  }
-
-  const destinationFailed = await fetchDestinationPOIsWithDeduplication(route, tripType, allPOIs, poiNameLocationMap);
-  if (destinationFailed) anyFailed = true;
-
-  return { pois: allPOIs, failed: anyFailed };
-};
-
-/**
- * Fetches points of interest at the destination with deduplication.
- * @param {Array} route - Route coordinates
- * @param {string} tripType - Type of trip
- * @param {Array} allPOIs - Array to add POIs to
- * @param {Map} poiNameLocationMap - Map to track POIs for deduplication
- * @returns {Promise<boolean>} - true if the request failed or returned a partial response
- */
-export const fetchDestinationPOIsWithDeduplication = async (route, tripType, allPOIs, poiNameLocationMap) => {
-  try {
-    const commonQuery = `
-      node["tourism"](around:10000,{lat},{lon});
-      node["historic"](around:10000,{lat},{lon});
-    `;
-
-    const destPoint = route[route.length - 1];
-
-    let destQueryElements = '';
-
-    if (tripType === 'foot-hiking') {
-      destQueryElements = `
-        ${commonQuery.replace(/{lat}/g, destPoint[0]).replace(/{lon}/g, destPoint[1])}
-        node["natural"="peak"](around:15000,${destPoint[0]},${destPoint[1]});
-        node["tourism"="viewpoint"](around:15000,${destPoint[0]},${destPoint[1]});
-        node["amenity"="restaurant"](around:10000,${destPoint[0]},${destPoint[1]});
-        node["amenity"="cafe"](around:10000,${destPoint[0]},${destPoint[1]});
-      `;
-    } else if (tripType === 'cycling-regular') {
-      destQueryElements = `
-        ${commonQuery.replace(/{lat}/g, destPoint[0]).replace(/{lon}/g, destPoint[1])}
-        node["amenity"="restaurant"](around:10000,${destPoint[0]},${destPoint[1]});
-        node["amenity"="cafe"](around:10000,${destPoint[0]},${destPoint[1]});
-        node["amenity"="hotel"](around:10000,${destPoint[0]},${destPoint[1]});
-        node["shop"="bicycle"](around:10000,${destPoint[0]},${destPoint[1]});
-      `;
-    } else {
-      destQueryElements = `
-        ${commonQuery.replace(/{lat}/g, destPoint[0]).replace(/{lon}/g, destPoint[1])}
-        node["amenity"="restaurant"](around:15000,${destPoint[0]},${destPoint[1]});
-        node["amenity"="cafe"](around:15000,${destPoint[0]},${destPoint[1]});
-        node["amenity"="hotel"](around:15000,${destPoint[0]},${destPoint[1]});
-      `;
+  [[alongRoute, false], [atDestination, true]].forEach(([result, isDestination]) => {
+    if (result.status !== 'fulfilled') {
+      failed = true;
+      console.warn('POI request failed:', result.reason?.response?.data?.error?.message || result.reason?.message);
+      return;
     }
+    if (result.value.partial) failed = true;
+    result.value.pois.forEach((place) => {
+      if (seen.has(place.id)) return;
+      seen.add(place.id);
+      pois.push(toTripPOI(place, isDestination));
+    });
+  });
 
-    const destResponse = await queryOverpass(`
-      [out:json];
-      (
-        ${destQueryElements}
-      );
-      out body;
-    `);
-
-    const failed = isPartialOrFailedResponse(destResponse.data);
-
-    if (destResponse.data && destResponse.data.elements) {
-      const destPOIs = destResponse.data.elements
-        .filter(poi => poi.tags && poi.tags.name)
-        .map((poi, index) => buildDestinationPOI(poi, index, tripType))
-        .slice(0, 5); // Take top 5 from destination
-
-      addDeduplicated(destPOIs, allPOIs, poiNameLocationMap);
-    }
-
-    return failed;
-  } catch (error) {
-    console.warn('Destination POI request failed:', error.message);
-    return true;
-  }
+  const bothRejected = alongRoute.status === 'rejected' && atDestination.status === 'rejected';
+  return { pois, failed, unavailable: bothRejected };
 };

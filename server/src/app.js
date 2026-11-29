@@ -63,6 +63,7 @@ app.use('/api/images', require('./features/images/images.routes'));
 app.use('/api/upload', require('./features/uploads/uploads.routes'));
 app.use('/api/routes', require('./features/routes/routes.routes'));
 app.use('/api/weather', require('./features/weather/weather.routes'));
+app.use('/api/pois', require('./features/places/places.routes'));
 
 // Uploaded images are embedded by the client from another origin.
 app.use('/uploads', helmet.crossOriginResourcePolicy({ policy: 'cross-origin' }), express.static(UPLOADS_DIR));

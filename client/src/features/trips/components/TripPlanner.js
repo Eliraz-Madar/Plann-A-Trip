@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import {
   Container,
@@ -28,6 +28,7 @@ import AdjustmentSnackbar from './AdjustmentSnackbar';
 // Import services
 import { calculateTotalDistance, calculateDailyDistances } from '../services/routeService';
 import { saveTrip as saveTripService } from '../api';
+import { getPoiCategories } from '../services/poiService';
 
 // Import hooks/utils
 import useTripImage from '../hooks/useTripImage';
@@ -78,11 +79,21 @@ const TripPlanner = () => {
     poiWarning,
     dismissPoiWarning,
     poisFailed,
+    poisLoading,
     loading,
     error,
     plan
   } = useTripPlanner({ fetchTripImage, resetImage });
   const { adjustedFormData, notification, dismissNotification } = useDayAdjustment(route, formData);
+
+  // POI selected in the list ("Show on map") or by clicking its marker.
+  const [selectedPoiId, setSelectedPoiId] = useState(null);
+  const mapSectionRef = useRef(null);
+  const showPoiOnMap = (poiId) => {
+    setSelectedPoiId(poiId);
+    mapSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  };
+  const poiCategories = useMemo(() => getPoiCategories(formData.tripType), [formData.tripType]);
 
   // Handle form input changes
   const handleChange = (e) => {
@@ -96,6 +107,7 @@ const TripPlanner = () => {
   // Handle form submission
   const handleSubmit = async (e) => {
     e.preventDefault();
+    setSelectedPoiId(null);
     await plan(formData);
   };
 
@@ -180,11 +192,13 @@ const TripPlanner = () => {
 
           {/* Map */}
           <Grid item xs={12} md={8}>
-            <Paper elevation={3} sx={{ height: '100%', minHeight: { xs: '350px', md: '600px' }, p: 0, overflow: 'hidden' }}>
+            <Paper ref={mapSectionRef} elevation={3} sx={{ height: '100%', minHeight: { xs: '350px', md: '600px' }, p: 0, overflow: 'hidden' }}>
               <TripMap
                 route={route}
                 pointsOfInterest={pois}
                 tripType={formData.tripType}
+                selectedPoiId={selectedPoiId}
+                onSelectPoi={setSelectedPoiId}
               />
             </Paper>
           </Grid>
@@ -216,7 +230,9 @@ const TripPlanner = () => {
         {route.length > 0 && pois.length > 0 && (
           <PointsOfInterest
             pointsOfInterest={pois}
-            endLocation={formData.endLocation}
+            categories={poiCategories}
+            selectedPoiId={selectedPoiId}
+            onShowOnMap={showPoiOnMap}
           />
         )}
         {route.length > 0 && pois.length === 0 && !loading && (
@@ -224,11 +240,22 @@ const TripPlanner = () => {
             <Typography variant="h6" gutterBottom>
               Points of Interest
             </Typography>
-            <Typography variant="body2" color="text.secondary">
-              {poisFailed
-                ? "The points-of-interest service isn't responding right now. Try planning again in a few minutes."
-                : 'No points of interest found near this route.'}
-            </Typography>
+            {poisLoading ? (
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
+                <CircularProgress size={20} />
+                <Typography variant="body2" color="text.secondary">
+                  Loading points of interest...
+                </Typography>
+              </Box>
+            ) : poisFailed ? (
+              <Alert severity="info">
+                Points of interest unavailable right now. Your route is ready; try planning again in a few minutes to see them.
+              </Alert>
+            ) : (
+              <Typography variant="body2" color="text.secondary">
+                No points of interest found near this route.
+              </Typography>
+            )}
           </Paper>
         )}
 

@@ -27,7 +27,9 @@ const fetchFromUnsplash = async (queryTerm) => {
   return response.data?.results || [];
 };
 
-// Returns one of the top results at random, or throws 404 / 502 AppErrors.
+// Returns one of the top results at random, or null when Unsplash has no
+// match (a normal outcome the client handles by trying a broader query).
+// Throws a 502 AppError when Unsplash itself fails.
 const searchImage = async (queryTerm) => {
   let results;
   try {
@@ -38,7 +40,7 @@ const searchImage = async (queryTerm) => {
   }
 
   if (!results.length) {
-    throw AppError.notFound('No Unsplash image found for this query');
+    return null;
   }
 
   const image = results[Math.floor(Math.random() * Math.min(5, results.length))];
