@@ -17,7 +17,7 @@ import {
   useTheme
 } from '@mui/material';
 import { AccountCircle, Menu as MenuIcon } from '@mui/icons-material';
-import { useAuth } from '../contexts/AuthContext';
+import { useAuth } from '../features/auth';
 
 const Navbar = () => {
   const { user, logout } = useAuth();

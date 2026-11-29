@@ -21,7 +21,13 @@ jobs:
       - run: npm ci
       - run: npm test
         env:
-          JWT_SECRET: ci-test-secret
+          # Dummy values for tests only -- no real secrets in CI.
+          NODE_ENV: test
+          JWT_SECRET: ci-dummy-jwt-secret-0123456789-abcdefghijklmnop
+          ORS_API_KEY: ci-dummy-ors-key
+          ORS_BASE_URL: https://api.heigit.org
+          OPENWEATHERMAP_API_KEY: ci-dummy-owm-key
+          CLIENT_ORIGIN: http://localhost:3000
 
   client:
     runs-on: ubuntu-latest

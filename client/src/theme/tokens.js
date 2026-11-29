@@ -10,6 +10,18 @@ export const palette = {
   inkMuted: '#5B6762',
 };
 
+// Marker colors for points of interest along a route, per trip type
+// (legacy type names included for trips saved before the ORS profiles).
+// Raw values because Leaflet divIcons can't read the MUI theme.
+export const tripTypeColors = {
+  'foot-hiking': '#8B4513',
+  hiking: '#8B4513',
+  'cycling-regular': '#3D7A9E',
+  bicycling: '#3D7A9E',
+  'driving-car': palette.forest.main,
+  driving: palette.forest.main,
+};
+
 export const fonts = {
   heading: '"Fraunces Variable", Georgia, serif',
   body: '"Inter Variable", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',

@@ -12,7 +12,7 @@ import {
   CardActionArea,
   CardActions
 } from '@mui/material';
-import { useAuth } from '../contexts/AuthContext';
+import { useAuth } from '../features/auth';
 
 const Home = () => {
   const { user } = useAuth();

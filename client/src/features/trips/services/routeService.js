@@ -1,0 +1,208 @@
+import axios from 'axios';
+import polyline from '@mapbox/polyline';
+import L from 'leaflet';
+import api from '../../../lib/apiClient';
+import { isTimeoutError } from '../../../lib/httpErrors';
+
+const REQUEST_TIMEOUT_MS = 12000;
+
+/**
+ * Validates a location name by converting it to coordinates
+ * @param {string} location - The location name to validate
+ * @returns {Promise<Object|null>} - The validated location data or null if invalid
+ */
+export const validateLocation = async (location) => {
+  try {
+    const response = await axios.get(`https://nominatim.openstreetmap.org/search`, {
+      params: { q: location, format: 'json', limit: 1 },
+      timeout: REQUEST_TIMEOUT_MS,
+    });
+    return response.data.length > 0 ? response.data[0] : null;
+  } catch (error) {
+    // A timeout isn't "location not found" -- let it propagate so the
+    // caller can show a distinct "taking longer than expected" message.
+    if (isTimeoutError(error)) throw error;
+    console.error('Error validating location:', error);
+    return null;
+  }
+};
+
+/**
+ * Plans a route between two locations based on trip type and preferences
+ * @param {Object} params - Route planning parameters
+ * @returns {Promise<Object>} - The route data
+ */
+export const planRoute = async ({ 
+  startLocation, 
+  endLocation, 
+  tripType, 
+  routePreference, 
+  isCircular,
+  maxDistancePerDay
+}) => {
+  try {
+    // Handle circular routes by setting end location to start location
+    let actualEndLocation = endLocation;
+    if (tripType === 'foot-hiking' && isCircular) {
+      actualEndLocation = startLocation;
+    }
+    
+    // Validate locations
+    console.log('Validating start location...');
+    const startResult = await validateLocation(startLocation);
+    console.log('Start location validation result:', startResult);
+
+    console.log('Validating end location...');
+    const endResult = await validateLocation(actualEndLocation);
+    console.log('End location validation result:', endResult);
+
+    if (!startResult || !endResult) {
+      let errorMsg = 'One or both locations could not be found.';
+      
+      // Add more specific error messages
+      if (!startResult && !endResult) {
+        errorMsg = 'Neither start nor end location could be found. Try using city names or addresses.';
+      } else if (!startResult) {
+        errorMsg = 'Start location could not be found. Try a more specific location name.';
+      } else {
+        errorMsg = 'End location could not be found. Try a more specific location name.';
+      }
+      
+      throw new Error(errorMsg);
+    }
+
+    // Extract coordinates
+    const startCoords = [parseFloat(startResult.lon), parseFloat(startResult.lat)];
+    const endCoords = [parseFloat(endResult.lon), parseFloat(endResult.lat)];
+
+    // Build the directions request for our backend, which proxies it to
+    // OpenRouteService (the ORS key lives on the server only).
+    const directionsRequest = { preference: routePreference };
+
+    if (tripType === 'foot-hiking' && isCircular) {
+      // For circular routes, only send the start coordinate
+      directionsRequest.coordinates = [startCoords];
+      directionsRequest.roundTrip = {
+        length: maxDistancePerDay * 1000, // Convert to meters
+        points: 3,
+        seed: Math.floor(Math.random() * 100) // Random seed for variation
+      };
+    } else {
+      // For normal routes, send both start and end coordinates
+      directionsRequest.coordinates = [startCoords, endCoords];
+    }
+
+    const response = await api.post(
+      `/routes/directions/${encodeURIComponent(tripType)}`,
+      directionsRequest
+    );
+
+    if (!response.data.routes || response.data.routes.length === 0) {
+      throw new Error('No route found between these locations. Please try different locations or a different transport mode.');
+    }
+
+    // Randomly select one of the alternative routes
+    const randomIndex = Math.floor(Math.random() * response.data.routes.length);
+    const selectedRoute = response.data.routes[randomIndex];
+
+    // Decode the geometry
+    const decodedGeometry = polyline.decode(selectedRoute.geometry);
+    
+    // Convert to [lat, lon] format as expected by Leaflet
+    const routeCoordinates = decodedGeometry.map(coord => [coord[0], coord[1]]);
+
+    return {
+      coordinates: routeCoordinates,
+      startLocation: {
+        name: startLocation,
+        coordinates: [parseFloat(startResult.lat), parseFloat(startResult.lon)]
+      },
+      endLocation: {
+        name: endLocation,
+        coordinates: [parseFloat(endResult.lat), parseFloat(endResult.lon)]
+      },
+      startLocationRaw: startResult,
+      endLocationRaw: endResult
+    };
+  } catch (error) {
+    console.error('Error planning route:', error);
+    throw error;
+  }
+};
+
+/**
+ * Calculates the total distance of a route in kilometers
+ * @param {Array} route - Array of [lat, lon] coordinates
+ * @returns {number} - Total distance in kilometers
+ */
+export const calculateTotalDistance = (route) => {
+  if (!route || route.length < 2) return 0;
+  
+  let totalDistance = 0;
+  for (let i = 1; i < route.length; i++) {
+    const p1 = L.latLng(route[i-1][0], route[i-1][1]);
+    const p2 = L.latLng(route[i][0], route[i][1]);
+    totalDistance += p1.distanceTo(p2) / 1000; // Convert to km
+  }
+  return totalDistance;
+};
+
+/**
+ * Calculates the minimum number of days needed for a trip
+ * @param {number} totalDistanceKm - Total distance in kilometers
+ * @param {string} tripType - Type of trip
+ * @param {number} maxDistancePerDay - Maximum distance per day in kilometers
+ * @returns {number} - Minimum number of days
+ */
+export const calculateMinimumDays = (totalDistanceKm, tripType, maxDistancePerDay) => {
+  // maxDistancePerDay is only meaningful for cycling trips; guard against 0/negative
+  // (e.g. driving-car defaults it to 0) instead of relying on call sites to skip it.
+  if (tripType === 'cycling-regular' && maxDistancePerDay > 0) {
+    // For cycling, minimum days = total distance / max distance per day (rounded up)
+    return Math.max(1, Math.ceil(totalDistanceKm / maxDistancePerDay));
+  }
+  return 1; // Default for other trip types
+};
+
+/**
+ * Calculates the per-day distance breakdown for a trip, ensuring enough
+ * days are used to respect the cycling max-distance-per-day constraint.
+ * @param {Array} route - Array of [lat, lon] coordinates
+ * @param {string} tripType - Type of trip
+ * @param {number} numberOfDays - Requested number of days
+ * @param {boolean} isMultiDay - Whether the trip is multi-day (unused here; kept for call-site parity)
+ * @param {number} maxDistancePerDay - Maximum distance per day in kilometers
+ * @returns {Array<{day: number, distance: number}>}
+ */
+export const calculateDailyDistances = (route, tripType, numberOfDays, isMultiDay, maxDistancePerDay) => {
+  const totalDistance = calculateTotalDistance(route);
+  const actualDays = Math.max(numberOfDays, calculateMinimumDays(totalDistance, tripType, maxDistancePerDay));
+  const avgDistancePerDay = actualDays > 0 ? totalDistance / actualDays : 0;
+
+  return Array.from({ length: actualDays }, (_, i) => ({
+    day: i + 1,
+    distance: Math.round(avgDistancePerDay * 10) / 10 // Round to 1 decimal place
+  }));
+};
+
+/**
+ * Gets checkpoints along a route for POI searches
+ * @param {Array} route - Array of [lat, lon] coordinates
+ * @param {number} numPoints - Number of checkpoint points to extract
+ * @returns {Array} - Array of checkpoint coordinates
+ */
+export const getRouteCheckpoints = (route, numPoints = 3) => {
+  if (route.length < 2) return [route[0]];
+  
+  const checkpoints = [];
+  const step = route.length / (numPoints + 1);
+  
+  for (let i = 1; i <= numPoints; i++) {
+    const index = Math.floor(step * i);
+    if (index < route.length) {
+      checkpoints.push(route[index]);
+    }
+  }
+  
+  return checkpoints;
+};

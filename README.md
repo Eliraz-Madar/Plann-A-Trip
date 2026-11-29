@@ -32,7 +32,7 @@ This started as a school project. Once the core features worked, I kept going �
 
 **Frontend:** React, Material-UI, Leaflet (maps), React Router
 **Backend:** Express, MongoDB/Mongoose, JWT auth via httpOnly cookies
-**External APIs:** OpenRouteService (routing), OpenWeather (forecasts), Unsplash (images)
+**External APIs:** OpenRouteService via api.heigit.org (routing), OpenWeather (forecasts), Unsplash (images) — all proxied by the backend; Nominatim (geocoding) and Overpass (POIs) are keyless and called from the browser
 **Testing/CI:** Jest + Supertest (server), React Testing Library (client), GitHub Actions
 
 ## Getting started locally
@@ -62,11 +62,14 @@ You'll need your own API keys — the app won't run without them. `.env.example`
 
 | Where | Variable | Get it from |
 |---|---|---|
-| server | `MONGODB_URI` | A local MongoDB instance, or a free [Atlas](https://www.mongodb.com/cloud/atlas) cluster |
-| server | `JWT_SECRET` | Any long random string |
+| server | `MONGO_URI` | A local MongoDB instance, or a free [Atlas](https://www.mongodb.com/cloud/atlas) cluster |
+| server | `JWT_SECRET` | Any random string of at least 32 characters |
 | server | `ORS_API_KEY` | [OpenRouteService](https://openrouteservice.org/dev/#/signup) (free tier; calls go to `api.heigit.org` via the backend) |
-| client | `REACT_APP_WEATHER_API_KEY` | [OpenWeatherMap](https://home.openweathermap.org/users/sign_up) (free tier) |
+| server | `OPENWEATHERMAP_API_KEY` | [OpenWeatherMap](https://home.openweathermap.org/users/sign_up) (free tier) |
 | server | `UNSPLASH_API_KEY` | [Unsplash Developers](https://unsplash.com/developers) (free tier) |
+| client | `REACT_APP_API_URL` | Usually leave unset: the app calls same-origin `/api` (CRA proxy to `:5000` locally, Vercel rewrite in production) |
+
+All third-party API keys live on the server only; the browser talks to our API, never to ORS or OpenWeatherMap directly. The server validates its environment at startup and refuses to start with a clear message if something is missing.
 
 Want to deploy your own copy instead of running locally? See [`DEPLOYMENT.md`](./DEPLOYMENT.md).
 
@@ -87,6 +90,8 @@ Registering or logging in sets an httpOnly cookie — the token never touches cl
 | GET / PUT / DELETE | `/api/trips/:id` | Yes (owner only) |
 | GET | `/api/images/search` | Yes |
 | POST | `/api/upload` | Yes |
+| POST | `/api/routes/directions/:profile` | Yes (proxies OpenRouteService) |
+| GET | `/api/weather/forecast?lat=&lon=` | Yes (proxies OpenWeatherMap) |
 
 All error responses share one shape: `{ error: { message, code, details? } }`.
 
@@ -100,22 +105,25 @@ All error responses share one shape: `{ error: { message, code, details? } }`.
 
 ```
 trip-planner/
-├── client/                  # React frontend
-│   ├── src/
-│   │   ├── components/      # Reusable UI (Navbar, trip components, etc.)
-│   │   ├── contexts/        # AuthContext
-│   │   ├── hooks/           # useTripPlanner, useTripImage, useDayAdjustment
-│   │   ├── pages/           # Home, Login, Register, PlanTrip, MyTrips
-│   │   ├── services/        # API calls (route, weather, POI, images, trips)
-│   │   └── utils/           # Pure helpers (location, payload building, etc.)
-│   └── package.json
-└── server/                  # Express backend
-    ├── controllers/         # Trip CRUD logic
-    ├── middleware/          # Auth, ownership checks
-    ├── models/              # User, Trip (Mongoose schemas)
-    ├── routes/              # auth, trips, images, upload
-    ├── utils/               # AppError, cookies
-    └── package.json
+├── client/src/
+│   ├── app/                 # App, routes, providers (theme, auth, router)
+│   ├── theme/               # MUI theme + design tokens
+│   ├── components/          # Shared UI (Navbar, LoadingScreen)
+│   ├── features/
+│   │   ├── auth/            # AuthContext, Login/Register, ProtectedRoute, auth API
+│   │   ├── trips/           # Planner, map, My Trips, route/POI/image services
+│   │   ├── weather/         # Forecast API + component
+│   │   └── places/ comments/ posts/ advisor/   # placeholders for upcoming features
+│   ├── lib/                 # apiClient (axios), shared helpers
+│   └── pages/               # Thin route-level components
+└── server/src/
+    ├── app.js               # Express app + middleware (no listen)
+    ├── server.js            # Validates env, connects MongoDB, then listens
+    ├── config/              # env (zod), db, paths
+    ├── middleware/          # auth, errorHandler, validate, rateLimiters
+    ├── features/            # auth, users, trips, routes (ORS), weather, images, uploads
+    │                        #   each: *.routes → *.controller → *.service (+ *.model, *.schemas)
+    └── utils/               # AppError, asyncHandler
 ```
 
 ## Testing
