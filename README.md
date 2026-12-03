@@ -2,7 +2,7 @@
 
 A full-stack trip planning app for cyclists and hikers — plan a route, see the weather along the way, discover points of interest, and save the trip for later.
 
-**[Live demo →](https://trip-planner-chi-mocha.vercel.app/)**
+**[Live demo →]([https://trip-planner-chi-mocha.vercel.app/](https://trip-planner-git-main-trip-planner13.vercel.app/))**
 
 ![Home page](docs/screenshots/main_page.png)
 
