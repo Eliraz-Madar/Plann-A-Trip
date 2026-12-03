@@ -62,7 +62,7 @@ const Home = () => {
           Welcome to Trip Planner
         </Typography>
         <Typography variant="h5" color="text.secondary" paragraph>
-          Plan your perfect hiking or cycling adventure with real-time weather forecasts
+          Hit the Trail with Confidence and map out your next hiking or cycling adventure
         </Typography>
         {!user && (
           <Box sx={{ mt: 4 }}>
